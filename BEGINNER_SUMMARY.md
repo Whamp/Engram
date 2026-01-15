@@ -30,4 +30,10 @@ Instead of memorizing "The capital of France is Paris" deep in its neural networ
 - **N-gram Hashing:** The math trick to find memory addresses without a search.
 - **ShortConv:** A small mechanism to smooth out the retrieved memory so it flows naturally into the conversation.
 
+## Can I use this with my existing models?
+Engram is primarily an architectural change meant to be included **during pre-training**. It involves adding new parameters (projection layers, embeddings) that must learn how to interact with the rest of the model.
+
+- **You cannot** simply plug it into a frozen model (like GPT-4 or Llama-3) and expect it to work immediately.
+- **You could** technically take an existing open-source model, inject Engram layers, and then **continue training (fine-tune)** it so it learns to use this new memory.
+
 In summary, Engram gives LLMs a massive, fast-access external memory, allowing them to be smarter and more knowledgeable without becoming impossibly slow or expensive.
