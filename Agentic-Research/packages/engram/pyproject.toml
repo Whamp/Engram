@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "engram-core"
+version = "0.1.0"
+description = "Implementation of Engram: Conditional Memory via Scalable Lookup"
+dependencies = [
+    "torch>=2.0.0",
+    "numpy",
+    "transformers",
+    "sympy"
+]
+requires-python = ">=3.8"
