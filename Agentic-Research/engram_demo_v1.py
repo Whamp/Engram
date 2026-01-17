@@ -324,19 +324,22 @@ class MultiHeadEmbedding(nn.Module):
         return output
     
 class Engram(nn.Module):
-    def __init__(self, layer_id):
+    def __init__(self, layer_id, hash_mapping=None):
         super().__init__()
         self.layer_id = layer_id
-        self.hash_mapping = NgramHashMapping(
-            engram_vocab_size=engram_cfg.engram_vocab_size,
-            max_ngram_size = engram_cfg.max_ngram_size,
-            n_embed_per_ngram = engram_cfg.n_embed_per_ngram,
-            n_head_per_ngram = engram_cfg.n_head_per_ngram,
-            layer_ids = engram_cfg.layer_ids,
-            tokenizer_name_or_path=engram_cfg.tokenizer_name_or_path,
-            pad_id = engram_cfg.pad_id,
-            seed = engram_cfg.seed,
-        )
+        if hash_mapping is not None:
+            self.hash_mapping = hash_mapping
+        else:
+            self.hash_mapping = NgramHashMapping(
+                engram_vocab_size=engram_cfg.engram_vocab_size,
+                max_ngram_size = engram_cfg.max_ngram_size,
+                n_embed_per_ngram = engram_cfg.n_embed_per_ngram,
+                n_head_per_ngram = engram_cfg.n_head_per_ngram,
+                layer_ids = engram_cfg.layer_ids,
+                tokenizer_name_or_path=engram_cfg.tokenizer_name_or_path,
+                pad_id = engram_cfg.pad_id,
+                seed = engram_cfg.seed,
+            )
         self.multi_head_embedding = MultiHeadEmbedding(
             list_of_N = [x for y in self.hash_mapping.vocab_size_across_layers[self.layer_id] for x in y],
             D = engram_cfg.n_embed_per_ngram // engram_cfg.n_head_per_ngram,
@@ -378,13 +381,13 @@ class Engram(nn.Module):
         return output 
 
 class TransformerBlock(nn.Module):
-    def __init__(self,layer_id):
+    def __init__(self,layer_id, hash_mapping=None):
         super().__init__()
         self.attn = lambda x:x
         self.moe  = lambda x:x
         self.engram = None
         if layer_id in engram_cfg.layer_ids:
-            self.engram = Engram(layer_id=layer_id)
+            self.engram = Engram(layer_id=layer_id, hash_mapping=hash_mapping)
     
     def forward(self,input_ids,hidden_states):
         if self.engram is not None:
@@ -394,9 +397,20 @@ class TransformerBlock(nn.Module):
         return hidden_states
 
 if __name__ == '__main__':
+    hash_mapping = NgramHashMapping(
+        engram_vocab_size=engram_cfg.engram_vocab_size,
+        max_ngram_size = engram_cfg.max_ngram_size,
+        n_embed_per_ngram = engram_cfg.n_embed_per_ngram,
+        n_head_per_ngram = engram_cfg.n_head_per_ngram,
+        layer_ids = engram_cfg.layer_ids,
+        tokenizer_name_or_path=engram_cfg.tokenizer_name_or_path,
+        pad_id = engram_cfg.pad_id,
+        seed = engram_cfg.seed,
+    )
+
     LLM = [
         nn.Embedding(backbone_config.vocab_size,backbone_config.hidden_size),
-        *[TransformerBlock(layer_id=layer_id) for layer_id in range(backbone_config.num_layers)],
+        *[TransformerBlock(layer_id=layer_id, hash_mapping=hash_mapping) for layer_id in range(backbone_config.num_layers)],
         nn.Linear(backbone_config.hidden_size, backbone_config.vocab_size)
     ]
 
