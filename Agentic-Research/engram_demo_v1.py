@@ -302,6 +302,10 @@ class NgramHashMapping:
             hash_ids_for_all_layers[layer_id] = self._get_ngram_hashes(input_ids, layer_id=layer_id)
         return hash_ids_for_all_layers
 
+    def hash_single_layer(self, input_ids, layer_id):
+        input_ids = self.compressed_tokenizer(input_ids)
+        return self._get_ngram_hashes(input_ids, layer_id=layer_id)
+
 class MultiHeadEmbedding(nn.Module):
     def __init__(self, list_of_N: List[int], D: int):
         super().__init__()
@@ -360,7 +364,7 @@ class Engram(nn.Module):
         hidden_states: [B, L, HC_MULT, D]
         input_ids: [B, L]
         """
-        hash_input_ids = torch.from_numpy(self.hash_mapping.hash(input_ids)[self.layer_id])
+        hash_input_ids = torch.from_numpy(self.hash_mapping.hash_single_layer(input_ids, self.layer_id))
         embeddings = self.multi_head_embedding(hash_input_ids).flatten(start_dim=-2)
         gates = []
         for hc_idx in range(backbone_config.hc_mult):
