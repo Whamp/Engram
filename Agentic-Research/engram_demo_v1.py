@@ -349,9 +349,7 @@ class Engram(nn.Module):
         )
         engram_hidden_size = (engram_cfg.max_ngram_size-1) * engram_cfg.n_embed_per_ngram
         self.value_proj = nn.Linear(engram_hidden_size,backbone_config.hidden_size)
-        self.key_projs = nn.ModuleList(
-            [nn.Linear(engram_hidden_size,backbone_config.hidden_size) for _ in range(backbone_config.hc_mult)]
-        )
+        self.key_proj = nn.Linear(engram_hidden_size, backbone_config.hidden_size * backbone_config.hc_mult)
         self.norm1 = nn.ModuleList([nn.RMSNorm(backbone_config.hidden_size) for _ in range(backbone_config.hc_mult)])
         self.norm2 = nn.ModuleList([nn.RMSNorm(backbone_config.hidden_size) for _ in range(backbone_config.hc_mult)])
     
@@ -362,17 +360,28 @@ class Engram(nn.Module):
         """
         hash_input_ids = torch.from_numpy(self.hash_mapping.hash(input_ids)[self.layer_id])
         embeddings = self.multi_head_embedding(hash_input_ids).flatten(start_dim=-2)
+
+        # Optimize Projection
+        keys = self.key_proj(embeddings)
+        B, L = keys.shape[:2]
+
+        # Reshape to [B, L, H, D] -> Permute to [H, B, L, D] -> Contiguous
+        # This ensures efficient memory access for downstream operations
+        keys = keys.view(B, L, backbone_config.hc_mult, backbone_config.hidden_size).permute(2, 0, 1, 3).contiguous()
+        queries = hidden_states.permute(2, 0, 1, 3).contiguous()
+
         gates = []
         for hc_idx in range(backbone_config.hc_mult):
-            key = self.key_projs[hc_idx](embeddings)
+            key = keys[hc_idx]
             normed_key = self.norm1[hc_idx](key)
-            query = hidden_states[:,:,hc_idx,:]
+            query = queries[hc_idx]
             normed_query = self.norm2[hc_idx](query)
             gate = (normed_key * normed_query).sum(dim=-1) / math.sqrt(backbone_config.hidden_size)
-            gate = gate.abs().clamp_min(1e-6).sqrt() * gate.sign()
-            gate = gate.sigmoid().unsqueeze(-1)
             gates.append(gate)
+
         gates = torch.stack(gates,dim=2)
+        gates = gates.abs().clamp_min(1e-6).sqrt() * gates.sign()
+        gates = gates.sigmoid().unsqueeze(-1)
         value = gates * self.value_proj(embeddings).unsqueeze(2)
         output = value + self.short_conv(value)
         return output 
