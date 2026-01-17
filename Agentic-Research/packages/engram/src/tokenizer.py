@@ -32,9 +32,10 @@ class CompressedTokenizer:
         new_tokens = []
 
         vocab_size = len(self.tokenizer)
-        for tid in range(vocab_size):
-            text = self.tokenizer.decode([tid], skip_special_tokens=False)
+        all_ids = list(range(vocab_size))
+        all_texts = self.tokenizer.batch_decode(all_ids, skip_special_tokens=False)
 
+        for tid, text in enumerate(all_texts):
             if "" in text:
                 key = self.tokenizer.convert_ids_to_tokens(tid)
             else:
